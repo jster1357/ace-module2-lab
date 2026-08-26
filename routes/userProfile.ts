@@ -7,6 +7,8 @@ import { type Request, type Response, type NextFunction } from 'express'
 import { AllHtmlEntities as Entities } from 'html-entities'
 import config from 'config'
 import fs from 'node:fs/promises'
+// @ts-expect-error FIXME due to non-existing type definitions for notevil
+import { eval as safeEval } from 'notevil'
 
 import * as challengeUtils from '../lib/challengeUtils'
 import { themes } from '../views/themes/themes'
@@ -58,12 +60,35 @@ export function getUserProfile () {
         if (!code) {
           throw new Error('Username is null')
         }
-        username = eval(code) // eslint-disable-line no-eval
+        const forbiddenPatterns = [
+          'process',
+          'require',
+          'exec',
+          'spawn',
+          'child_process',
+          'fs',
+          'constructor',
+          '__proto__',
+          'prototype',
+          'Function',
+          'eval',
+          'global',
+          'globalThis',
+          'mainModule',
+          'module',
+          'Reflect',
+          'Proxy'
+        ]
+        const hasForbidden = forbiddenPatterns.some((pattern) => code.toLowerCase().includes(pattern))
+        if (hasForbidden || code.length > 200) {
+          throw new Error('Blocked illegal activity')
+        }
+        username = safeEval(code)
       } catch (err) {
-        username = '\\' + username
+        username = '\\\\' + username
       }
     } else {
-      username = '\\' + username
+      username = '\\\\' + username
     }
 
     const themeKey = config.get<string>('application.theme') as keyof typeof themes
